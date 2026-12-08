@@ -14,7 +14,14 @@ object Decoder {
     const val TARGET_SR = 44100
     private const val MAX_SECONDS = 10 * 60
 
+    /** Mono (vokal için). */
     fun decode(context: Context, uri: Uri): FloatArray {
+        val (l, r) = decodeStereo(context, uri)
+        return FloatArray(l.size) { (l[it] + r[it]) * 0.5f }
+    }
+
+    /** Stereo (beat için). Mono dosyalarda iki kanal aynıdır. */
+    fun decodeStereo(context: Context, uri: Uri): Pair<FloatArray, FloatArray> {
         val ex = MediaExtractor()
         ex.setDataSource(context, uri, null)
         var track = -1
@@ -33,7 +40,8 @@ object Decoder {
         var sr = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         var floatPcm = false
-        val mono = FloatArrayBuilder(TARGET_SR * 60)
+        val outL = FloatArrayBuilder(TARGET_SR * 60)
+        val outR = FloatArrayBuilder(TARGET_SR * 60)
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         var outputDone = false
@@ -68,30 +76,32 @@ object Decoder {
                         if (floatPcm) {
                             val fb = buf.asFloatBuffer()
                             while (fb.remaining() >= channels) {
-                                var s = 0f
-                                repeat(channels) { s += fb.get() }
-                                mono.add(s / channels)
+                                val a = fb.get()
+                                val b = if (channels > 1) fb.get() else a
+                                repeat(channels - 2) { fb.get() }
+                                outL.add(a); outR.add(b)
                             }
                         } else {
                             val sb = buf.asShortBuffer()
                             while (sb.remaining() >= channels) {
-                                var s = 0f
-                                repeat(channels) { s += sb.get() / 32768f }
-                                mono.add(s / channels)
+                                val a = sb.get() / 32768f
+                                val b = if (channels > 1) sb.get() / 32768f else a
+                                repeat(channels - 2) { sb.get() }
+                                outL.add(a); outR.add(b)
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
-                        if (mono.size > sr.toLong() * MAX_SECONDS) outputDone = true
+                        if (outL.size > sr.toLong() * MAX_SECONDS) outputDone = true
                     }
                 }
             }
         } finally {
             codec.stop(); codec.release(); ex.release()
         }
-        val data = mono.toArray()
-        require(data.isNotEmpty()) { "Ses çözülemedi" }
-        return if (sr == TARGET_SR) data else resample(data, sr, TARGET_SR)
+        val l = outL.toArray(); val r = outR.toArray()
+        require(l.isNotEmpty()) { "Ses çözülemedi" }
+        return if (sr == TARGET_SR) l to r else resample(l, sr, TARGET_SR) to resample(r, sr, TARGET_SR)
     }
 
     /** Kübik Hermite enterpolasyonlu yeniden örnekleme (gerekirse önce alçak geçiren filtre). */

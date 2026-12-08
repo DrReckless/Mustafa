@@ -53,7 +53,10 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "2g" }
+        unitTests.all {
+            it.maxHeapSize = "3g"
+            System.getProperty("vokal.outDir")?.let { dir -> it.systemProperty("vokal.outDir", dir) }
+        }
     }
 }
 

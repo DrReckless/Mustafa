@@ -32,6 +32,12 @@ class ScreenshotTest {
     fun screens() {
         rule.onRoot().captureRoboImage("build/screens/1_bos.png")
 
+        // Beat üret
+        rule.runOnUiThread { vm().setBeatMode(com.mustafa.vokalstudyo.BeatMode.GENERATE); vm().setBeatSeconds(60); vm().generateBeat() }
+        rule.waitUntil(60_000) { vm().state.beatWave != null }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/1b_beat.png")
+
         val sr = 44100
         val melody = intArrayOf(57, 60, 64, 62, 60, 59, 57, 64)
         var phase = 0.0
@@ -46,15 +52,20 @@ class ScreenshotTest {
         }
         rule.runOnUiThread {
             val m = vm()
-            val method = MainViewModel::class.java.getDeclaredMethod("setInput", FloatArray::class.java)
+            val method = MainViewModel::class.java.getDeclaredMethod("setInput", FloatArray::class.java, Int::class.java, java.lang.Boolean::class.java)
             method.isAccessible = true
-            method.invoke(m, x)
+            method.invoke(m, x, 44100, true)
         }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/2_kayit_hazir.png")
 
+        rule.runOnUiThread { vm().selectPreset(com.mustafa.vokalstudyo.dsp.Preset.HARMONY) }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/2b_efektler.png")
         rule.runOnUiThread { vm().process() }
-        rule.waitUntil(60_000) { vm().state.analysis != null }
+        rule.waitUntil(120_000) { vm().state.phase == com.mustafa.vokalstudyo.Phase.DONE }
         rule.waitForIdle()
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
         rule.waitForIdle()
@@ -62,5 +73,8 @@ class ScreenshotTest {
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/screens/4_sonuc_alt.png")
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.9f, endY = top) }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/screens/5_sonuc_en_alt.png")
     }
 }

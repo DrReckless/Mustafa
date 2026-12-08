@@ -37,12 +37,13 @@ fun Waveform(
     progress: Float,
     modifier: Modifier = Modifier,
     brush: Brush = VColors.Accent,
+    height: Int = 72,
     onSeek: ((Float) -> Unit)? = null,
 ) {
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .height(height.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(VColors.CardHi)
             .let { m ->

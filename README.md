@@ -5,19 +5,27 @@ mastering zincirinden geçiren Android uygulaması.
 
 ## Özellikler
 
-- **Kayıt:** 44.1 kHz mono, mümkünse otomatik kazanç kontrolü kapalı (`UNPROCESSED` kaynak).
-- **İçe aktarma:** Telefondaki MP3 / M4A / WAV / OGG dosyaları ya da başka uygulamalardan "Paylaş → Vokal Stüdyo".
-- **Analiz:**
-  - YIN algoritmasıyla kare kare perde (nota) tespiti
-  - Krumhansl-Schmuckler yöntemiyle otomatik ton (gam) tespiti
-  - Ortalama detone miktarı (cent) ve perde grafiği
-- **Autotune:** Seçili gamdaki en yakın notaya çekme. Formantı koruyan **TD-PSOLA** perde kaydırma kullanır.
-  Düzeltme hızı, autotune gücü ve doğallık (vibrato koruma) ayarlanabilir.
-- **Mastering zinciri:** Spektral gürültü azaltma → noise gate → EQ (alçak kesim, çamur temizliği, netlik, parlaklık)
-  → de-esser → kompresör → stereo reverb → BS.1770 ses yüksekliği normalizasyonu (-14 LUFS) → limiter (-1 dBFS).
-- **Hazır ayarlar:** Doğal, Pop, Rap/Trap, Robotik.
-- **A/B karşılaştırma:** Çalarken ham ve işlenmiş kayıt arasında anında geçiş.
-- **Dışa aktarma:** WAV (kayıpsız) veya M4A (AAC 256 kbps) olarak `Müzik/Vokal Stüdyo` klasörüne kaydetme ve paylaşma.
+**1. Beat (altyapı)**
+- Uygulama içinde beat üretme: Trap, Pop, R&B, Lo-fi, Afro/Reggaeton; ton, tempo ve süre seçilebilir.
+  Davullar, 808, akorlar ve melodi sentezlenir; hazır örnek kullanılmaz, telif sorunu yoktur.
+- Telefondan kendi beat'ini yükleme: ton (kroma analizi) ve tempo (BPM) otomatik bulunur.
+
+**2. Kayıt**
+- Beat kulaklıktan çalarken kayıt; beat ile vokal arasındaki gecikme cihaz zaman damgalarıyla ölçülüp otomatik düzeltilir.
+- Söz defteri: sözler kayıt sırasında ekranda görünür.
+- Hazır vokal dosyası içe aktarma ya da başka uygulamalardan "Paylaş → Vokal Stüdyo".
+
+**3. Ses efektleri (8 paket)**
+- Doğal, Pop, Rap/Trap, Robotik, Armoni, Koro, Eko (R&B), Telefon/Lo-fi.
+- Nota bazlı autotune (YIN perde tespiti + formant korumalı TD-PSOLA); ton beat'ten, sesten ya da elle.
+- Otomatik armoni (dizide üçlü yukarı / dörtlü aşağı), ses katlama (doubler), tempoya uygun ping-pong eko, lo-fi.
+- Gürültü azaltma, noise gate, EQ, de-esser, kompresör, stereo reverb.
+
+**4. Miks ve mastering**
+- Vokal / beat seviyesi ve senkron ince ayarı (anında yeniden miks).
+- 4 mastering karakteri: Dengeli, Sıcak, Parlak, Güçlü + yoğunluk ayarı. BS.1770 ses yüksekliği (-14 LUFS) ve -1 dBFS limiter.
+- Ham / işlenmiş A/B karşılaştırma, perde grafiği.
+- WAV / M4A kaydetme (miks ya da sadece vokal) ve paylaşma.
 
 Tüm ses işleme kodu (`app/src/main/java/com/mustafa/vokalstudyo/dsp`) saf Kotlin ile yazılmıştır;
 harici bir ses kütüphanesi kullanılmaz ve internet bağlantısı gerekmez.

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         } else {
             @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
-        uri?.let { vm.importFile(it) }
+        uri?.let { vm.importVocal(it) }
     }
 
     override fun onStop() {

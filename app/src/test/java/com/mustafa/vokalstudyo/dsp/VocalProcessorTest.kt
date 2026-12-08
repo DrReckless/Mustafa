@@ -50,6 +50,8 @@ class VocalProcessorTest {
         return src
     }
 
+    private fun dry(p: Preset) = ProcessSettings(preset = p, reverb = 0f, doubler = 0f, echo = 0f, harmony = 0f, noiseReduction = false)
+
     private fun meanCentsFromNearestSemitone(x: FloatArray): Float {
         val track = PitchDetector.detect(x, sr)
         var sum = 0.0; var c = 0
@@ -87,7 +89,7 @@ class VocalProcessorTest {
     fun robotPresetSnapsToNotes() {
         val input = synthVoice(38f)
         val before = meanCentsFromNearestSemitone(input)
-        val res = VocalProcessor.process(input, sr, ProcessSettings(preset = Preset.ROBOT, reverb = 0f, noiseReduction = false))
+        val res = VocalProcessor.process(input, sr, dry(Preset.ROBOT))
         val after = meanCentsFromNearestSemitone(res.left)
         println("Robot: önce=$before cent, sonra=$after cent, ton=${res.key.displayName}, sapma=${res.avgDeviationCents}")
         assertTrue("önce $before", before > 25f)
@@ -98,7 +100,7 @@ class VocalProcessorTest {
     fun softerPresetsStillCorrect() {
         val input = synthVoice(40f)
         for (preset in listOf(Preset.NATURAL, Preset.POP, Preset.RAP)) {
-            val res = VocalProcessor.process(input, sr, ProcessSettings(preset = preset, reverb = 0f, noiseReduction = false))
+            val res = VocalProcessor.process(input, sr, dry(preset))
             // vibrato korunduğu için kare bazlı sapma yerine nota ortalamasına bakılır
             val track = PitchDetector.detect(res.left, sr)
             val midi = track.f0.filter { it > 0 }.map { hzToMidi(it) }
@@ -130,7 +132,7 @@ class VocalProcessorTest {
         val vIn = vibratoDepth(input)
         val res = mutableMapOf<Preset, Float>()
         for (preset in Preset.entries) {
-            val out = VocalProcessor.process(input, sr, ProcessSettings(preset = preset, reverb = 0f, noiseReduction = false)).left
+            val out = VocalProcessor.process(input, sr, dry(preset)).left
             res[preset] = vibratoDepth(out) / vIn
         }
         println("Vibrato korunma oranı: " + res.entries.joinToString { "${it.key.label}=${"%.2f".format(it.value)}" })
@@ -145,20 +147,77 @@ class VocalProcessorTest {
         val noisy = FloatArray(input.size + sr) // başta 1 sn sessizlik + gürültü
         val rnd = Random(3)
         for (i in noisy.indices) noisy[i] = (rnd.nextFloat() - 0.5f) * 0.01f + (if (i >= sr) input[i - sr] else 0f)
-        val t0 = System.currentTimeMillis()
-        val res = VocalProcessor.process(noisy, sr, ProcessSettings(preset = Preset.POP))
-        val ms = System.currentTimeMillis() - t0
-        println("Pop zinciri: ${ms} ms, LUFS=${res.loudnessLufs}, peak=${gainToDb(maxOf(peak(res.left), peak(res.right)))} dB, NR=${res.noiseReduced}")
-        assertTrue(res.left.none { it.isNaN() } && res.right.none { it.isNaN() })
-        assertTrue(peak(res.left) <= dbToGain(-1f) + 1e-4f && peak(res.right) <= dbToGain(-1f) + 1e-4f)
-        assertEquals(-14f, res.loudnessLufs, 1.5f)
-        assertTrue(res.noiseReduced)
-        // Dinleme için örnek dosyalar
-        System.getProperty("vokal.outDir")?.let { dir ->
-            File(dir).mkdirs()
-            WavIO.write(File(dir, "girdi.wav"), listOf(noisy), sr)
-            WavIO.write(File(dir, "cikti_pop.wav"), listOf(res.left, res.right), sr)
+        for (preset in Preset.entries) {
+            val t0 = System.currentTimeMillis()
+            val v = VocalProcessor.process(noisy, sr, ProcessSettings(preset = preset))
+            for (style in MasterStyle.entries) {
+                val m = Mixer.render(v.left, v.right, null, 0, sr, MixSettings(style = style))
+                assertTrue(m.left.none { it.isNaN() } && m.right.none { it.isNaN() })
+                assertTrue("${preset.label}/${style.label} peak", Mixer.peakOf(m.left, m.right) <= dbToGain(-1f) + 1e-4f)
+                val target = if (style == MasterStyle.PUNCHY) -12.2f else -14f
+                assertEquals("${preset.label}/${style.label}", target, m.lufs, 1.5f)
+            }
+            println("${preset.label}: ${System.currentTimeMillis() - t0} ms, NR=${v.noiseReduced}")
+            assertTrue(v.noiseReduced)
         }
+    }
+
+    @Test
+    fun beatGeneratorAndAnalysis() {
+        for (style in BeatStyle.entries) {
+            val key = MusicalKey(7, if (style == BeatStyle.POP) ScaleType.MAJOR else ScaleType.MINOR)
+            val t0 = System.currentTimeMillis()
+            val beat = BeatGenerator.generate(style, key, seconds = 30)
+            val ms = System.currentTimeMillis() - t0
+            assertTrue(beat.seconds >= 30f)
+            assertTrue(beat.left.none { it.isNaN() })
+            val k = BeatAnalyzer.detectKey(beat.left, sr)
+            val bpm = BeatAnalyzer.detectBpm(beat.left, sr)
+            println("${style.label}: ${ms} ms, ton=${k?.displayName}, bpm=$bpm (gerçek ${style.defaultBpm})")
+            // Ton: aynı ya da göreli ton (aynı notalar) kabul
+            val ok = k != null && (0..11).count { key.contains(it) == k.contains(it) } == 12
+            assertTrue("${style.label} ton ${k?.displayName}", ok)
+            val ratio = bpm / style.defaultBpm
+            assertTrue("${style.label} bpm $bpm", listOf(0.5f, 1f, 2f).any { abs(ratio - it) < 0.04f })
+            System.getProperty("vokal.outDir")?.let { File(it).mkdirs(); WavIO.write(File(it, "beat_${style.name}.wav"), listOf(beat.left, beat.right), sr) }
+        }
+    }
+
+    @Test
+    fun harmonyIsAThirdAbove() {
+        val input = synthVoice(0f, 4f)
+        val key = MusicalKey(9, ScaleType.MINOR)
+        val track = PitchDetector.detect(input, sr)
+        val corr = PitchCorrector.compute(track, key, TuneSettings(0f, 1f, 0f))
+        val tuned = Psola.process(input, track, corr.ratio)
+        val up = VocalFx.harmony(tuned, track, corr, key, 2)
+        val upTrack = PitchDetector.detect(up, sr)
+        var ok = 0; var total = 0
+        for (i in 0 until minOf(upTrack.frames, track.frames)) {
+            val a = corr.outMidi[i]; val b = upTrack.f0[i]
+            if (a.isNaN() || b <= 0f) continue
+            val interval = hzToMidi(b) - a
+            total++
+            if (abs(interval - 3f) < 0.4f || abs(interval - 4f) < 0.4f) ok++
+        }
+        println("Armoni: $ok / $total kare üçlü aralıkta")
+        assertTrue(total > 100 && ok > total * 0.8)
+        // Paket bütün olarak stereo bir armoni katmanı üretmeli
+        val v = VocalProcessor.process(input, sr, ProcessSettings(preset = Preset.HARMONY, reverb = 0f, doubler = 0f, echo = 0f, noiseReduction = false))
+        assertTrue(v.left.none { it.isNaN() })
+    }
+
+    @Test
+    fun mixWithBeatAlignsVocal() {
+        val beat = BeatGenerator.generate(BeatStyle.TRAP, MusicalKey(9, ScaleType.MINOR), seconds = 20)
+        val vocal = synthVoice(20f, 6f)
+        val v = VocalProcessor.process(vocal, sr, ProcessSettings(), beat)
+        assertEquals(KeySource.BEAT, v.keySource)
+        val m = Mixer.render(v.left, v.right, beat, sr * 2, sr, MixSettings())
+        // Vokal 2. saniyede başlar, bitişten 4 sn sonra miks biter
+        assertEquals(minOf(beat.left.size, sr * 2 + v.left.size + 4 * sr), m.left.size)
+        assertEquals(-14f, m.lufs, 1f)
+        System.getProperty("vokal.outDir")?.let { File(it).mkdirs(); WavIO.write(File(it, "mix_trap.wav"), listOf(m.left, m.right), sr) }
     }
 
     @Test

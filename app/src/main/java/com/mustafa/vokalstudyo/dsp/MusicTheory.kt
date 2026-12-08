@@ -22,6 +22,16 @@ data class MusicalKey(val root: Int, val scale: ScaleType) {
     fun contains(midiNote: Int): Boolean = allowed[((midiNote % 12) + 12) % 12]
 
     /** Verilen (ondalıklı) MIDI perdesine en yakın, dizide bulunan nota. */
+    /** Dizide [steps] derece yukarıdaki (negatifse aşağıdaki) nota. Nota dizide değilse en yakınından sayılır. */
+    fun stepInScale(note: Int, steps: Int): Int {
+        if (scale == ScaleType.CHROMATIC) return note + if (steps == 2) 4 else if (steps == 4) 7 else steps
+        var m = if (contains(note)) note else nearestNote(note.toFloat())
+        var left = steps
+        while (left > 0) { m++; if (contains(m)) left-- }
+        while (left < 0) { m--; if (contains(m)) left++ }
+        return m
+    }
+
     fun nearestNote(midi: Float): Int {
         val r = midi.roundToInt()
         var best = r
@@ -40,6 +50,9 @@ fun hzToMidi(f: Float): Float = 69f + 12f * (ln(f / 440f) / ln(2f))
 /** Krumhansl-Schmuckler ton tespiti. */
 object KeyDetector {
     private val MAJOR_PROFILE = floatArrayOf(6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f, 2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f)
+    // Ses (kroma) analizi için uyarlanmış profiller (Sha'ath, KeyFinder)
+    private val AUDIO_MAJOR = floatArrayOf(7.24f, 3.50f, 3.58f, 2.85f, 5.82f, 4.56f, 2.45f, 6.99f, 3.39f, 4.56f, 4.07f, 4.46f)
+    private val AUDIO_MINOR = floatArrayOf(7.00f, 3.14f, 4.36f, 5.40f, 3.67f, 4.09f, 3.91f, 6.20f, 3.63f, 2.87f, 5.35f, 3.83f)
     private val MINOR_PROFILE = floatArrayOf(6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f, 2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f)
 
     fun detect(track: PitchTrack): MusicalKey? {
@@ -54,10 +67,18 @@ object KeyDetector {
             voiced++
         }
         if (voiced < 40) return null
+        return fromHistogram(hist)
+    }
+
+    /** 12 perde sınıfının ağırlık histogramından en uygun tonu bulur. */
+    fun fromHistogram(hist: FloatArray, audio: Boolean = false): MusicalKey? {
+        if (hist.sum() <= 0f) return null
+        val majorP = if (audio) AUDIO_MAJOR else MAJOR_PROFILE
+        val minorP = if (audio) AUDIO_MINOR else MINOR_PROFILE
         var bestKey: MusicalKey? = null
         var bestScore = -2f
         for (root in 0 until 12) {
-            for ((scale, profile) in listOf(ScaleType.MAJOR to MAJOR_PROFILE, ScaleType.MINOR to MINOR_PROFILE)) {
+            for ((scale, profile) in listOf(ScaleType.MAJOR to majorP, ScaleType.MINOR to minorP)) {
                 val rotated = FloatArray(12) { profile[((it - root) % 12 + 12) % 12] }
                 val score = correlation(hist, rotated)
                 if (score > bestScore) { bestScore = score; bestKey = MusicalKey(root, scale) }
