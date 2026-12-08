@@ -22,14 +22,14 @@ enum class Preset(
     val damping: Float,
     val preDelayMs: Float,
 ) {
-    NATURAL("Doğal", "Hafif düzeltme, vibrato korunur", 70f, 0.9f, 0.9f, 0.25f, 1.5f, 2.0f, -1.5f, 2.5f, 5f, 0.5f, 0.62f, 0.5f, 25f),
-    POP("Pop", "Parlak, temiz ve belirgin", 25f, 1.0f, 0.6f, 0.35f, 2.5f, 3.5f, -2.5f, 3.5f, 7f, 0.6f, 0.75f, 0.45f, 35f),
-    RAP("Rap / Trap", "Hızlı autotune, sıkı ve önde", 6f, 1.0f, 0.25f, 0.18f, 3.0f, 3.0f, -3f, 5f, 9f, 0.7f, 0.5f, 0.6f, 15f),
-    ROBOT("Robotik", "Belirgin T-Pain efekti", 0f, 1.0f, 0.0f, 0.3f, 2.0f, 3.0f, -2f, 4f, 8f, 0.6f, 0.7f, 0.5f, 30f),
+    NATURAL("Doğal", "En doğal ses: sadece detonlar düzeltilir, vibrato ve kayışlar korunur", 60f, 0.9f, 1.0f, 0.25f, 1.5f, 2.0f, -1.5f, 2.5f, 5f, 0.5f, 0.62f, 0.5f, 25f),
+    POP("Pop", "Parlak ve temiz; tam akort, yine de doğal", 40f, 1.0f, 0.85f, 0.3f, 2.5f, 3.5f, -2.5f, 3.5f, 7f, 0.6f, 0.72f, 0.45f, 35f),
+    RAP("Rap / Trap", "Belirgin autotune, sıkı ve önde", 15f, 1.0f, 0.4f, 0.18f, 3.0f, 3.0f, -3f, 5f, 9f, 0.7f, 0.5f, 0.6f, 15f),
+    ROBOT("Robotik", "Bilerek robotik: T-Pain efekti", 0f, 1.0f, 0.0f, 0.3f, 2.0f, 3.0f, -2f, 4f, 8f, 0.6f, 0.7f, 0.5f, 30f),
 }
 
 data class ProcessSettings(
-    val preset: Preset = Preset.POP,
+    val preset: Preset = Preset.NATURAL,
     /** null = otomatik ton tespiti. */
     val manualKey: MusicalKey? = null,
     val retuneMs: Float = preset.retuneMs,

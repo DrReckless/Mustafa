@@ -23,13 +23,16 @@ class VocalProcessorTest {
         val src = FloatArray(n)
         var phase = 0.0
         val rnd = Random(7)
+        var jitter = 0f
         for (i in 0 until n) {
             val t = i.toFloat() / sr
             val ni = minOf(melody.size - 1, (t / noteLen).toInt())
             val inNote = t - ni * noteLen
             val gap = inNote > noteLen - 0.07f
             val vib = 0.25f * sin(2 * PI * 5.5 * t).toFloat() * minOf(1f, inNote / 0.3f)
-            val midi = melody[ni] + detuneCents / 100f + vib
+            val scoop = -0.6f * maxOf(0f, 1f - inNote / 0.08f)
+            jitter += (rnd.nextFloat() - 0.5f) * 0.02f - jitter * 0.01f
+            val midi = melody[ni] + detuneCents / 100f + vib + scoop + jitter
             val f = 440.0 * 2.0.pow((midi - 69) / 12.0)
             phase += 2 * PI * f / sr
             if (phase > 2 * PI * 1000) phase -= 2 * PI * 1000
@@ -103,6 +106,37 @@ class VocalProcessorTest {
             println("${preset.label}: ortalama kayma = $offset cent")
             assertTrue("${preset.label} $offset", abs(offset) < 12)
         }
+    }
+
+    /** Notaların orta kısmındaki perde dalgalanması (vibrato) - standart sapma, yarım ton cinsinden. */
+    private fun vibratoDepth(x: FloatArray, seconds: Float = 8f, notes: Int = 16): Float {
+        val track = PitchDetector.detect(x, sr)
+        val noteFrames = seconds / notes * sr / track.hop
+        var sum = 0.0; var cnt = 0
+        for (k in 0 until notes) {
+            val a = (k * noteFrames + noteFrames * 0.35f).toInt()
+            val b = (k * noteFrames + noteFrames * 0.8f).toInt()
+            val v = (a until b).map { track.f0[it] }.filter { it > 0 }.map { hzToMidi(it) }
+            if (v.size < 5) continue
+            val m = v.average()
+            sum += kotlin.math.sqrt(v.sumOf { (it - m) * (it - m) } / v.size); cnt++
+        }
+        return (sum / cnt).toFloat()
+    }
+
+    @Test
+    fun naturalPresetsKeepVibrato() {
+        val input = synthVoice(35f)
+        val vIn = vibratoDepth(input)
+        val res = mutableMapOf<Preset, Float>()
+        for (preset in Preset.entries) {
+            val out = VocalProcessor.process(input, sr, ProcessSettings(preset = preset, reverb = 0f, noiseReduction = false)).left
+            res[preset] = vibratoDepth(out) / vIn
+        }
+        println("Vibrato korunma oranı: " + res.entries.joinToString { "${it.key.label}=${"%.2f".format(it.value)}" })
+        assertTrue(res[Preset.NATURAL]!! > 0.85f)
+        assertTrue(res[Preset.POP]!! > 0.75f)
+        assertTrue(res[Preset.ROBOT]!! < 0.35f)
     }
 
     @Test
